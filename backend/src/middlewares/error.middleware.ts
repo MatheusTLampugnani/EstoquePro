@@ -50,6 +50,18 @@ export function errorHandler(
       });
       return;
     }
+    if (err.code === 'P2023') {
+      res.status(400).json({
+        message: 'Identificador inválido.',
+      });
+      return;
+    }
+    if (err.code === 'P2003') {
+      res.status(400).json({
+        message: 'Referência inválida para registro relacionado.',
+      });
+      return;
+    }
   }
 
   console.error('Erro interno não tratado:', err);

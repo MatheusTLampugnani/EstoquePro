@@ -18,28 +18,43 @@ export const movimentacoesService = {
         throw new AppError(404, 'Produto não encontrado ou inativo.');
       }
 
-      const estoqueAtual = Number(produto.estoqueAtual);
-      let novoEstoque = estoqueAtual;
+      let produtoAtualizado;
 
       if (input.tipo === 'ENTRADA') {
-        novoEstoque = estoqueAtual + input.quantidade;
+        produtoAtualizado = await tx.produto.update({
+          where: { id: produto.id },
+          data: { estoqueAtual: { increment: input.quantidade } },
+        });
       } else if (input.tipo === 'SAIDA') {
-        if (input.quantidade > estoqueAtual) {
+        // Atualização condicional atômica evita saldo negativo em requisições concorrentes (race condition)
+        const result = await tx.produto.updateMany({
+          where: {
+            id: produto.id,
+            empresaId,
+            ativo: true,
+            estoqueAtual: { gte: input.quantidade },
+          },
+          data: { estoqueAtual: { decrement: input.quantidade } },
+        });
+
+        if (result.count === 0) {
+          const atual = await tx.produto.findUnique({ where: { id: produto.id } });
+          const saldo = atual ? Number(atual.estoqueAtual) : Number(produto.estoqueAtual);
           throw new AppError(
             400,
-            `Saldo insuficiente para "${produto.nome}". Disponível: ${estoqueAtual} ${produto.unidadeMedida}.`
+            `Saldo insuficiente para "${produto.nome}". Disponível: ${saldo} ${produto.unidadeMedida}.`
           );
         }
-        novoEstoque = estoqueAtual - input.quantidade;
-      } else if (input.tipo === 'AJUSTE') {
-        // No ajuste de inventário, a quantidade informada define o novo saldo real do estoque.
-        novoEstoque = input.quantidade;
-      }
 
-      const produtoAtualizado = await tx.produto.update({
-        where: { id: produto.id },
-        data: { estoqueAtual: novoEstoque },
-      });
+        produtoAtualizado = await tx.produto.findUniqueOrThrow({
+          where: { id: produto.id },
+        });
+      } else {
+        produtoAtualizado = await tx.produto.update({
+          where: { id: produto.id },
+          data: { estoqueAtual: input.quantidade },
+        });
+      }
 
       const movimentacao = await tx.movimentacao.create({
         data: {

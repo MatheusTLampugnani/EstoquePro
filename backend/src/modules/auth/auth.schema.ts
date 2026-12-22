@@ -9,18 +9,24 @@ export const registerEmpresaSchema = z.object({
     .transform((v) => (v && v.length > 0 ? v : null)),
   nome: z.string().trim().min(2, 'Seu nome deve ter ao menos 2 caracteres'),
   email: z.string().trim().email('E-mail inválido').toLowerCase(),
-  senha: z.string().min(6, 'A senha deve ter ao menos 6 caracteres'),
+  senha: z
+    .string()
+    .min(6, 'A senha deve ter ao menos 6 caracteres')
+    .max(128, 'A senha deve ter no máximo 128 caracteres'),
 });
 
 export const loginSchema = z.object({
   email: z.string().trim().email('E-mail inválido').toLowerCase(),
-  senha: z.string().min(1, 'Senha é obrigatória'),
+  senha: z.string().min(1, 'Senha é obrigatória').max(128, 'Senha inválida'),
 });
 
 export const createUsuarioSchema = z.object({
-  nome: z.string().trim().min(2, 'Nome deve ter ao menos 2 caracteres'),
-  email: z.string().trim().email('E-mail inválido').toLowerCase(),
-  senha: z.string().min(6, 'A senha deve ter ao menos 6 caracteres'),
+  nome: z.string().trim().min(2, 'Nome deve ter ao menos 2 caracteres').max(120),
+  email: z.string().trim().email('E-mail inválido').toLowerCase().max(180),
+  senha: z
+    .string()
+    .min(6, 'A senha deve ter ao menos 6 caracteres')
+    .max(128, 'A senha deve ter no máximo 128 caracteres'),
   role: z.enum(['ADMIN', 'OPERADOR']).default('OPERADOR'),
 });
 
@@ -29,7 +35,11 @@ export const updateProfileSchema = z
     nome: z.string().trim().min(2, 'Nome deve ter ao menos 2 caracteres').optional(),
     email: z.string().trim().email('E-mail inválido').toLowerCase().optional(),
     senhaAtual: z.string().optional(),
-    novaSenha: z.string().min(6, 'A nova senha deve ter ao menos 6 caracteres').optional(),
+    novaSenha: z
+      .string()
+      .min(6, 'A nova senha deve ter ao menos 6 caracteres')
+      .max(128, 'A nova senha deve ter no máximo 128 caracteres')
+      .optional(),
   })
   .refine(
     (data) => {

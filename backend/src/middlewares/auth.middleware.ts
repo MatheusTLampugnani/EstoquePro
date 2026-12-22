@@ -15,9 +15,15 @@ export function authenticate(req: Request, res: Response, next: NextFunction): v
   const token = authHeader.slice(7).trim();
 
   try {
-    const decoded = jwt.verify(token, env.JWT_SECRET) as AuthPayload;
+    const decoded = jwt.verify(token, env.JWT_SECRET, {
+      algorithms: ['HS256'],
+    }) as AuthPayload;
 
-    if (!decoded.usuarioId || !decoded.empresaId || !decoded.role) {
+    if (
+      !decoded.usuarioId ||
+      !decoded.empresaId ||
+      (decoded.role !== 'ADMIN' && decoded.role !== 'OPERADOR')
+    ) {
       res.status(401).json({ message: 'Token inválido.' });
       return;
     }
