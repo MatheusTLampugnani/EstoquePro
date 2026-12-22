@@ -1,0 +1,10 @@
+{
+  "name": "estoquepro",
+  "version": "1.0.0",
+  "private": true,
+  "description": "EstoquePro — Sistema de Gestão de Estoque (Frontend PWA + API Express em instância única)",
+  "scripts": {
+    "build": "npm --prefix backend install --include=dev && npm --prefix backend run prisma:generate && npm --prefix backend run build && npm --prefix frontend install --include=dev && npm --prefix frontend run build",
+    "start": "npm --prefix backend run prisma:deploy && npm --prefix backend start"
+  }
+}

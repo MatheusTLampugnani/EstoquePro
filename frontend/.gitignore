@@ -1,0 +1,19 @@
+# Dependências
+node_modules/
+
+# Build e PWA dev
+dist/
+dist-ssr/
+dev-dist/
+
+# Variáveis de ambiente
+.env
+.env.*
+!.env.example
+*.local
+
+# Logs e sistema
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

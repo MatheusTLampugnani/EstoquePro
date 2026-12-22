@@ -1,0 +1,126 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  OPERADOR
+}
+
+enum TipoMovimentacao {
+  ENTRADA
+  SAIDA
+  AJUSTE
+}
+
+enum StatusInventario {
+  EM_ANDAMENTO
+  CONCLUIDO
+  CANCELADO
+}
+
+model Empresa {
+  id            String         @id @default(uuid())
+  nome          String
+  cnpj          String?
+  criadoEm      DateTime       @default(now())
+  usuarios      Usuario[]
+  produtos      Produto[]
+  movimentacoes Movimentacao[]
+  inventarios   Inventario[]
+
+  @@map("empresas")
+}
+
+model Usuario {
+  id            String         @id @default(uuid())
+  empresaId     String
+  nome          String
+  email         String         @unique
+  senhaHash     String
+  role          Role           @default(OPERADOR)
+  criadoEm      DateTime       @default(now())
+  empresa       Empresa        @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  movimentacoes Movimentacao[]
+  inventarios   Inventario[]
+
+  @@index([empresaId])
+  @@map("usuarios")
+}
+
+model Produto {
+  id              String           @id @default(uuid())
+  empresaId       String
+  codigoBarras    String?
+  nome            String
+  categoria       String?
+  unidadeMedida   String           @default("UN")
+  estoqueAtual    Decimal          @default(0) @db.Decimal(12, 3)
+  estoqueMinimo   Decimal          @default(0) @db.Decimal(12, 3)
+  precoCusto      Decimal?         @db.Decimal(12, 2)
+  precoVenda      Decimal?         @db.Decimal(12, 2)
+  ativo           Boolean          @default(true)
+  atualizadoEm    DateTime         @updatedAt
+  empresa         Empresa          @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  movimentacoes   Movimentacao[]
+  inventarioItens InventarioItem[]
+
+  @@unique([empresaId, codigoBarras])
+  @@index([empresaId, nome])
+  @@map("produtos")
+}
+
+model Movimentacao {
+  id         String           @id @default(uuid())
+  empresaId  String
+  produtoId  String
+  usuarioId  String
+  tipo       TipoMovimentacao
+  quantidade Decimal          @db.Decimal(12, 3)
+  motivo     String
+  observacao String?
+  dataHora   DateTime         @default(now())
+  empresa    Empresa          @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  produto    Produto          @relation(fields: [produtoId], references: [id], onDelete: Restrict)
+  usuario    Usuario          @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([empresaId, dataHora(sort: Desc)])
+  @@index([empresaId, produtoId])
+  @@map("movimentacoes")
+}
+
+model Inventario {
+  id          String           @id @default(uuid())
+  empresaId   String
+  usuarioId   String
+  status      StatusInventario @default(EM_ANDAMENTO)
+  observacao  String?
+  criadoEm    DateTime         @default(now())
+  concluidoEm DateTime?
+  empresa     Empresa          @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  usuario     Usuario          @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+  itens       InventarioItem[]
+
+  @@index([empresaId, criadoEm(sort: Desc)])
+  @@map("inventarios")
+}
+
+model InventarioItem {
+  id                String     @id @default(uuid())
+  inventarioId      String
+  produtoId         String
+  estoqueSistema    Decimal    @db.Decimal(12, 3)
+  quantidadeContada Decimal    @db.Decimal(12, 3)
+  diferenca         Decimal    @db.Decimal(12, 3)
+  inventario        Inventario @relation(fields: [inventarioId], references: [id], onDelete: Cascade)
+  produto           Produto    @relation(fields: [produtoId], references: [id], onDelete: Restrict)
+
+  @@unique([inventarioId, produtoId])
+  @@index([inventarioId])
+  @@map("inventario_itens")
+}
