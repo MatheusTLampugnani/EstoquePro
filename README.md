@@ -1,6 +1,35 @@
-# EstoquePro — Sistema de Gestão de Estoque (SaaS Multi-tenant)
+# EstoquePro
 
-Protótipo funcional de um **Sistema de Gestão de Estoque para Pequenas Empresas**, estruturado como **Monólito Modular** (API REST em Node.js/Express + PWA em React/Vite) com isolamento multi-tenant via `empresaId`.
+Sistema de Gestão de Estoque multi-tenant para pequenas e médias empresas, estruturado como monólito modular com API REST em Node.js/TypeScript e Progressive Web App (PWA) em React.
+
+---
+
+## Visão Geral
+
+O **EstoquePro** permite controlar o catálogo de produtos, registrar movimentações de entrada/saída via leitura de código de barras ou QR Code pela câmera, gerar etiquetas em PDF, importar/exportar planilhas e executar sessões de inventário físico com ajuste automático de saldo.
+
+### Principais Funcionalidades
+
+- **Multi-tenant Isolado:** Cada empresa possui seus próprios usuários, produtos, movimentações e inventários isolados pelo `empresaId` extraído exclusivamente do token JWT.
+- **Controle de Acesso (`ADMIN` e `OPERADOR`):**
+  - `ADMIN`: acesso completo (indicadores financeiros, edição de preço de custo, exclusão de produtos, importação em lote, gestão de equipe e finalização de inventário).
+  - `OPERADOR`: consulta produtos, registra movimentações, gera etiquetas, realiza contagens físicas e acompanha o histórico.
+- **Kardex Atômico:** Todas as movimentações (`ENTRADA`, `SAIDA`, `AJUSTE`) atualizam o saldo do produto e gravam o registro de auditoria dentro de `prisma.$transaction()`, bloqueando saídas acima do saldo disponível.
+- **Leitor de Código de Barras e QR Code:** Leitura integrada via câmera (`html5-qrcode`) para cadastro de SKU, busca rápida, movimentação e contagem de inventário.
+- **Etiquetas com QR Code (PDF):** Seleção múltipla de produtos, controle de cópias e geração de PDF em **Grade A4 (3×8)** ou **Etiqueta Térmica (50×30 mm)**.
+- **Importação e Exportação Excel/CSV:** Download de planilha modelo (`.xlsx`), upload com pré-visualização e validação de erros por linha, processamento em lote e exportação do catálogo filtrado.
+- **Inventário / Contagem Física:** Sessões de contagem com suporte a modo **Contagem Cega**, conferência de divergências (*Sistema vs. Contado vs. Diferença*) e aplicação automática de ajustes no estoque.
+- **PWA e Modo Escuro:** Interface responsiva (Desktop + Mobile-First com barra inferior e modais em *Bottom Sheet*) com alternância entre tema claro e escuro.
+
+---
+
+## Stack Tecnológica
+
+| Camada | Tecnologias |
+| :--- | :--- |
+| **Frontend (PWA)** | React 18, TypeScript, Vite, Tailwind CSS, Framer Motion, React Router, Axios, Lucide Icons, `html5-qrcode`, `qrcode`, `jsPDF`, SheetJS (`xlsx`), `vite-plugin-pwa` |
+| **Backend (API)** | Node.js, Express, TypeScript, Prisma ORM, Zod, JSON Web Token (`jsonwebtoken`), `bcryptjs`, CORS |
+| **Banco de Dados** | PostgreSQL (compatível com Supabase, Neon ou instância local) |
 
 ---
 
@@ -8,116 +37,100 @@ Protótipo funcional de um **Sistema de Gestão de Estoque para Pequenas Empresa
 
 ```text
 gestao-estoque/
-├── backend/                 # API Node.js + Express + TypeScript + Prisma (PostgreSQL)
+├── package.json                  # Scripts unificados (build e start em instância única)
+├── render.yaml                   # Blueprint de deploy para o Render
+├── backend/
 │   ├── prisma/
-│   │   └── schema.prisma    # Modelos: Empresa, Usuario, Produto, Movimentacao
+│   │   ├── schema.prisma         # Empresa, Usuario, Produto, Movimentacao, Inventario, InventarioItem
+│   │   └── migrations/
 │   └── src/
-│       ├── config/          # env.ts e prisma.ts
-│       ├── middlewares/     # auth.middleware.ts (JWT + RBAC) e error.middleware.ts
+│       ├── config/               # Validação de ambiente (env.ts) e instância Prisma
+│       ├── middlewares/          # Autenticação JWT/RBAC e tratamento centralizado de erros
 │       ├── modules/
-│       │   ├── auth/        # Registro de empresa + ADMIN, login, /me e gestão de usuários
-│       │   ├── produtos/    # CRUD completo e busca por nome/categoria/código de barras
-│       │   ├── movimentacoes/ # ENTRADA, SAIDA e AJUSTE com prisma.$transaction()
-│       │   └── dashboard/   # Totais, valor em estoque (ADMIN) e alertas de estoque baixo
+│       │   ├── auth/             # Cadastro de empresa, login, perfil e gestão de equipe
+│       │   ├── dashboard/        # Indicadores, valor em estoque e alertas de estoque mínimo
+│       │   ├── produtos/         # CRUD, busca por SKU/código e importação em lote
+│       │   ├── movimentacoes/    # Entradas, saídas e ajustes atômicos (Kardex)
+│       │   └── inventario/       # Sessões de contagem física e ajuste automático
 │       ├── routes.ts
-│       └── server.ts
-└── frontend/                # React + Vite + TypeScript + Tailwind CSS + PWA
+│       └── server.ts             # API + servidor de arquivos estáticos do frontend em produção
+└── frontend/
+    ├── public/                   # Ícones e logo do PWA
     └── src/
-        ├── components/      # Layout, Modal, ScannerQR (html5-qrcode), ProtectedRoute
-        ├── contexts/        # AuthContext (usuário, empresa, token JWT)
-        ├── pages/           # Login, RegisterEmpresa, Dashboard, Produtos, Movimentacoes, Historico
-        ├── services/        # api.ts (Axios com interceptor JWT)
-        └── App.tsx
+        ├── components/           # Layout, BottomNav, Modal, ScannerQR, EtiquetasModal, ImportarModal
+        ├── contexts/             # AuthContext, ThemeContext, ToastContext
+        ├── pages/                # Login, RegisterEmpresa, Dashboard, Produtos, Movimentacoes, Inventario, Historico, Perfil
+        ├── services/             # Cliente Axios com interceptors JWT
+        └── utils/                # Utilitário de feedback háptico
 ```
 
 ---
 
-## Pré-requisitos
+## Principais Endpoints da API
 
-- **Node.js** v18+ (recomendado v20 ou v22)
-- **PostgreSQL** (local, [Supabase](https://supabase.com/) ou [Neon](https://neon.tech/))
+Base URL local: `http://localhost:3333/api`
 
----
-
-## 1. Configurando e rodando o Backend
-
-1. Acesse a pasta `backend`:
-   ```bash
-   cd backend
-   ```
-
-2. Instale as dependências:
-   ```bash
-   npm install
-   ```
-
-3. Crie o arquivo `.env` a partir do exemplo:
-   ```bash
-   cp .env.example .env
-   ```
-   Edite `backend/.env` e preencha `DATABASE_URL` com a string de conexão do seu PostgreSQL e defina um `JWT_SECRET` seguro.
-
-4. Gere o cliente do Prisma e execute as migrations:
-   ```bash
-   npx prisma generate
-   npx prisma migrate dev --name init
-   ```
-
-5. Inicie o servidor em modo de desenvolvimento:
-   ```bash
-   npm run dev
-   ```
-   A API ficará disponível em `http://localhost:3333/api` (healthcheck em `GET /api/health`).
+| Método | Rota | Descrição | Permissão |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/health` | Status da API | Pública |
+| `POST` | `/auth/register` | Cadastra empresa + primeiro usuário `ADMIN` | Pública |
+| `POST` | `/auth/login` | Autentica usuário e retorna JWT | Pública |
+| `GET` / `PUT` | `/auth/me` | Consulta ou atualiza dados e senha do usuário logado | Autenticado |
+| `GET` / `POST` | `/auth/usuarios` | Lista ou cria usuários da empresa | `ADMIN` |
+| `GET` | `/dashboard` | Totais, alertas de estoque baixo e últimas movimentações | Autenticado |
+| `GET` / `POST` | `/produtos` | Lista (com filtros) ou cadastra produto | Autenticado |
+| `POST` | `/produtos/importar` | Importação em lote via planilha | `ADMIN` |
+| `GET` | `/produtos/codigo/:codigoBarras` | Busca produto por código de barras/SKU | Autenticado |
+| `PUT` | `/produtos/:id` | Atualiza produto (`precoCusto` restrito a `ADMIN`) | Autenticado |
+| `DELETE` | `/produtos/:id` | Exclui ou desativa produto com histórico | `ADMIN` |
+| `GET` / `POST` | `/movimentacoes` | Lista histórico ou registra `ENTRADA`, `SAIDA` ou `AJUSTE` | Autenticado |
+| `GET` / `POST` | `/inventarios` | Lista sessões ou inicia nova contagem física | Autenticado |
+| `POST` | `/inventarios/:id/contar` | Registra quantidade contada para um produto | Autenticado |
+| `POST` | `/inventarios/:id/finalizar` | Conclui inventário e gera ajustes automáticos | `ADMIN` |
 
 ---
 
-## 2. Configurando e rodando o Frontend (PWA)
+## Executando Localmente
 
-1. Em outro terminal, acesse a pasta `frontend`:
-   ```bash
-   cd frontend
-   ```
+### Pré-requisitos
+- **Node.js** 18+ (recomendado 20 ou 22)
+- **PostgreSQL** (local, Supabase ou Neon)
 
-2. Instale as dependências:
-   ```bash
-   npm install
-   ```
+### 1. Configurar e iniciar o Backend
+```bash
+cd backend
+npm install
+cp .env.example .env
+```
+Edite `backend/.env` definindo `DATABASE_URL` e `JWT_SECRET`, e em seguida execute:
+```bash
+npx prisma generate
+npx prisma migrate dev --name init
+npm run dev
+```
+API disponível em `http://localhost:3333/api`.
 
-3. (Opcional) Crie o arquivo `.env` se a API estiver em outro endereço:
-   ```bash
-   cp .env.example .env
-   ```
+### 2. Configurar e iniciar o Frontend
+Em outro terminal:
+```bash
+cd frontend
+npm install
+npm run dev
+```
+Aplicação disponível em `http://localhost:5173/`.
 
-4. Inicie o servidor de desenvolvimento:
-   ```bash
-   npm run dev
-   ```
-   Acesse `http://localhost:5173` no navegador.
-
-> **Dica para testar o leitor de código de barras no celular:** Navegadores mobile exigem **HTTPS** (ou `localhost`) para liberar acesso à câmera. Para testar em um aparelho físico na rede local, utilize um túnel HTTPS ou publique o frontend com HTTPS.
-
----
-
-## Regras de Negócio e Segurança Implementadas
-
-- **Isolamento Multi-tenant:** Todo endpoint autenticado extrai `empresaId` exclusivamente do token JWT (`req.auth`), impedindo acesso cruzado entre empresas.
-- **Kardex Atômico:** Todas as movimentações (`ENTRADA`, `SAIDA`, `AJUSTE`) atualizam o saldo do produto e gravam o histórico dentro de `prisma.$transaction()`.
-- **Validação de Saldo:** Tentativas de `SAIDA` acima do `estoqueAtual` são bloqueadas com HTTP `400`.
-- **Controle de Acesso (`Role`):**
-  - `ADMIN`: acesso total, incluindo valor total em estoque no Dashboard, edição de `precoCusto` e exclusão/desativação de produtos.
-  - `OPERADOR`: consulta produtos, registra movimentações e visualiza histórico, sendo bloqueado de editar `precoCusto` ou excluir produtos.
+> **Nota sobre câmera no celular:** Navegadores mobile exigem **HTTPS** (ou `localhost`) para liberar o acesso à câmera do dispositivo no leitor de código de barras.
 
 ---
 
-## 3. Deploy em Instância Única (Render Free)
+## Deploy em Instância Única (Render)
 
-O projeto está configurado para rodar **Frontend (PWA) + Backend (API)** em um único serviço Node.js no Render:
+O projeto está preparado para rodar **Frontend + Backend** no mesmo serviço Node.js:
 
-1. Suba o repositório `gestao-estoque/` para o GitHub.
-2. No [Render](https://render.com/), crie um **Blueprint** (usando o [render.yaml](render.yaml)) ou um **Web Service** apontando para a raiz do repositório:
-   - **Build Command:** `npm run build`
-   - **Start Command:** `npm start`
-3. Nas variáveis de ambiente do serviço, preencha:
-   - `DATABASE_URL`: string de conexão PostgreSQL do Supabase (preferencialmente Session Pooler).
-   - `JWT_SECRET`: chave secreta aleatória (gerada automaticamente via Blueprint).
-4. Após o deploy, acesse a URL HTTPS gerada pelo Render para testar no computador e no celular (câmera e instalação PWA habilitadas).
+1. Envie o repositório para o GitHub (os arquivos `.gitignore` já protegem `.env`, `node_modules/` e `dist/`).
+2. No [Render](https://render.com/), crie um **Blueprint** usando [render.yaml](render.yaml) (ou um **Web Service** na raiz com `Build Command: npm run build` e `Start Command: npm start`).
+3. Configure as variáveis de ambiente:
+   - `DATABASE_URL`: string de conexão PostgreSQL do Supabase (recomendado utilizar o **Session Pooler**).
+   - `JWT_SECRET`: chave secreta aleatória (gerada automaticamente pelo Blueprint).
+   - `NODE_ENV`: `production`.
+4. Após o deploy, acesse a URL HTTPS gerada para utilizar o sistema no desktop e instalar o PWA no celular.
